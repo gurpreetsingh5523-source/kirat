@@ -1,0 +1,5 @@
+Installing extensions...
+Extension 'kirat-review-0.8.0.vsix' was successfully installed.
+(node:16767) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+(Use `Code --trace-deprecation ...` to show where the warning was created)
+seva-bots-local.kirat-review@0.8.0

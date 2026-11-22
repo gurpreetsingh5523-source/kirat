@@ -1,0 +1,54 @@
+{
+  "rea_version": "6.10.1",
+  "node_version": "24.22.1",
+  "captures": {
+    "claude-help": {
+      "scenario_file": "rea-claude-help-scenario.json",
+      "raw_capture_sha256": "2623b473ae0d082ac07f2d6c96b0c59689e9b6b8ad918be092cc499f7071cb46",
+      "provider": {
+        "id": "rea-process",
+        "name": "REA process capture",
+        "version": "3"
+      },
+      "exit": {
+        "code": 0,
+        "signal": 0,
+        "reason": "exited"
+      },
+      "reported_truncation": true,
+      "cleanup": {
+        "owned_process_group": "verified",
+        "temporary_root": "removed"
+      },
+      "observed_public_flags": [
+        "--add-dir",
+        "--allowedTools",
+        "--disallowedTools",
+        "--permission-mode",
+        "--mcp-config",
+        "--resume"
+      ],
+      "claude_version": "2.1.329 (Claude Code)"
+    },
+    "approval": {
+      "scenario_file": "rea-approval-scenario.json",
+      "raw_capture_sha256": "d5791202c95611fd087f157d7ed676559715d469cbaa52d59dee3dc732c7e638",
+      "provider": {
+        "id": "rea-process",
+        "name": "REA process capture",
+        "version": "3"
+      },
+      "exit": {
+        "code": 1,
+        "signal": 0,
+        "reason": "exited"
+      },
+      "reported_truncation": true,
+      "cleanup": {
+        "owned_process_group": "verified",
+        "temporary_root": "removed"
+      },
+      "observed_terminal_output": "Error: Explicit --approve is required"
+    }
+  }
+}

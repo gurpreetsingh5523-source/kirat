@@ -1,0 +1,26 @@
+test_chat_attachments_resume_and_failover (test_cli.CliTests) ... ok
+test_edit_permission_path_and_hook (test_cli.CliTests) ... ok
+test_exhausted_models_do_not_save_a_turn (test_cli.CliTests) ... ok
+test_explicit_resume_and_project_instructions (test_cli.CliTests) ... ok
+test_helper_attachment_scope_and_isolation (test_cli.CliTests) ... ok
+test_inspect_discloses_names_without_launch_or_arguments (test_cli.CliTests) ... ok
+test_legacy_entry_point_config_and_state (test_cli.CliTests) ... ok
+test_mcp_permission_listing_and_call (test_cli.CliTests) ... ok
+test_project_repair_stages_retries_and_guards_changes (test_cli.CliTests) ... ok
+test_repair_exhaustion_leaves_project_intact (test_cli.CliTests) ... ok
+test_repair_preview_never_publishes (test_cli.CliTests) ... ok
+test_repair_retries_from_test_evidence_and_changes_only_target (test_cli.CliTests) ... ok
+test_restore_conflict_and_approval (test_cli.CliTests) ... ok
+test_terminal_uses_config_and_hook_after_approval (test_cli.CliTests) ... ok
+test_ask_uses_loopback_model_fallback_and_does_not_save (test_http.HttpTests) ... ok
+test_rejections_do_not_invoke_model (test_http.HttpTests) ... ok
+test_upstream_failure_returns_bad_gateway (test_http.HttpTests) ... ok
+test_hosted_is_opt_in_and_missing_key_stays_local (test_nvidia.NvidiaTests) ... ok
+test_hosted_request_has_fixed_destination_and_model (test_nvidia.NvidiaTests) ... ok
+test_opencode_example_has_only_prototype_and_local_routes (test_nvidia.NvidiaTests) ... ok
+test_rate_limit_or_payment_required_falls_back_only_to_local (test_nvidia.NvidiaTests) ... ok
+
+----------------------------------------------------------------------
+Ran 21 tests in 11.038s
+
+OK

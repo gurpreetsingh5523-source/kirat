@@ -1,0 +1,9 @@
+{
+  "executable": "/usr/bin/python3",
+  "arguments": [
+    "super_singh.py", "repair", "Fix a synthetic square function",
+    "--write", "math_tools.py", "--read", "check.py", "--test", "verify"
+  ],
+  "working_directory": ".",
+  "timeout_ms": 5000
+}

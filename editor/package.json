@@ -1,0 +1,50 @@
+{
+  "name": "kirat-review",
+  "displayName": "Kirat Review",
+  "version": "0.8.1",
+  "publisher": "seva-bots-local",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "kirat.previewRepair",
+        "title": "Kirat: Test and Preview Repair"
+      },
+      {
+        "command": "kirat.applyRepair",
+        "title": "Kirat: Approve and Apply Reviewed Repair"
+      }
+    ],
+    "configuration": {
+      "title": "Kirat",
+      "properties": {
+        "kirat.python": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "Python 3 executable. Defaults to python3 on macOS/Linux and python on Windows."
+        },
+        "kirat.ollamaPort": {
+          "type": "integer",
+          "default": 11434,
+          "minimum": 1,
+          "maximum": 65535,
+          "scope": "application",
+          "description": "Local Ollama port for repair requests."
+        }
+      }
+    }
+  },
+  "license": "MIT"
+}

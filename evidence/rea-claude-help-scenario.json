@@ -1,0 +1,7 @@
+{
+  "executable": "claude",
+  "arguments": ["--help"],
+  "working_directory": ".",
+  "timeout_ms": 10000,
+  "limits": {"output_bytes": 16384}
+}

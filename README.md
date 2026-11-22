@@ -1,0 +1,40 @@
+# Kirat CLI
+
+Kirat is an MIT-licensed coding assistant. It uses local Ollama by default, discovers scoped project files, proposes edits across multiple files, and retries after a failed test. A subscription and native model tool calls are unnecessary.
+
+Install Python 3.9+ and Ollama, start Ollama, and run:
+
+    ollama pull qwen2.5-coder:7b
+
+Extract the source archive. Use ./kirat on macOS or Linux, or kirat.cmd on Windows. In your project, add an approved check to kirat.json:
+
+    {"commands":{"verify":["python3","check.py"]}}
+
+From the extracted Kirat directory:
+
+    ./kirat --root /path/to/project repair 'Fix the price calculation and display format' \
+      --scope 'src/*.py' --read check.py --test verify --rounds 3 --approve
+
+Use python or an absolute Python executable in the project configuration where appropriate. Scope only editable sources and list test scripts and dependencies as read-only inputs. Kirat stages the selected files, confirms the original fails, and applies changes after the unchanged check passes. The command and generated code execute with the current OS permissions. Use a trusted or independently sandboxed checkout.
+
+Run the reproducible examples:
+
+    python3 examples/project-repair-smoke.py
+    python3 -m unittest discover -s tests -v
+
+The live workflow was exercised on macOS with Qwen2.5 Coder 7B. Linux and Windows launchers are included and await live verification.
+
+See [Seva Bots and release materials](RELEASE.md), [all features](FEATURES.md), [scope and limits](SPEC.md), and [dependency notices](NOTICE.md).
+
+## Checkpoints, project guidance and resume
+
+- `./kirat checkpoints` lists checkpoint IDs. Approved file edits and passing repairs record previous contents locally before writing. `./kirat restore ID --approve` verifies all affected files still match before making any changes. Restore creates its own checkpoint. Checkpoints include plain project contents encoded as Base64 and belong in the ignored local state directory.
+- `./kirat instructions enable --approve` approves reading root `AGENTS.md` for local chat and repair in this project. Kirat reloads up to 8 KiB from disk for each task, including new and resumed chats. `./kirat instructions status` shows approval and `./kirat instructions revoke` stops future automatic loads. Moving or copying the project requires separate approval.
+- `--project-instructions` continues to allow one request, including explicitly selected hosted routes. Persistent approval applies to local chat and repair only. Helpers and the HTTP API retain their existing scope. Guidance grants no command, edit or integration permission and is never saved automatically as an attachment in chat history. A model reply may quote guidance. Revocation does not erase earlier prompts or replies.
+- `./kirat ask --resume draft "Explain the last proposal"` continues an existing named chat and rejects unknown names. `history draft` shows saved turns. Repair runs remain separate from chats.
+- `repair --preview --approve` runs the existing staged acceptance check and prints a passing diff without writing the candidate. Approval is still required for executing the check.
+- `./kirat inspect` outputs configured command, hook, helper and MCP server names as JSON for review or scripts. The command launches none of them and omits command arguments.
+
+## VS Code review
+
+Install the companion `kirat-review-0.8.1.vsix` from **Install from VSIX**. [Editor setup and review workflow](editor/README.md).

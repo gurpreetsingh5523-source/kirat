@@ -1,0 +1,1 @@
+PASS editor command harness with real Kirat subprocess: tested preview, cancellation, dirty-file guard, approval, recheck and checkpoint.
