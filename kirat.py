@@ -751,6 +751,26 @@ def loose_replace(text, search, replace):
     return "\n".join(lines[:i] + new + lines[i + len(want):])
 
 
+TOP_NAMES = re.compile(r"^(?:async\s+)?(?:def|class)\s+(\w+)|^function\s+(\w+)|^(?:export\s+)?(?:const|let|var)\s+(\w+)\s*=", re.M)
+FENCE = re.compile(r"```[\w.+-]*[ \t]*\r?\n(.*?)\r?\n```", re.DOTALL)
+
+
+def lost_names(before, after):
+    """Top-level functions, classes and bindings present before but missing after."""
+    names = lambda text: {next(g for g in m.groups() if g) for m in TOP_NAMES.finditer(text)}
+    return sorted(names(before) - names(after))
+
+
+def whole_file_fallback(answer, current, writable):
+    """A single editable file returned whole in one code fence."""
+    if len(writable) != 1:
+        return None
+    fences = [f for f in FENCE.findall(answer) if f.strip()]
+    if len(fences) != 1:
+        return None
+    return {writable[0]: fences[0] + ("" if fences[0].endswith("\n") else "\n")}
+
+
 def apply_blocks(answer, current, writable):
     """Apply SEARCH/REPLACE blocks to a copy of current. Returns (changed files, error or None)."""
     blocks = list(BLOCK.finditer(answer))
@@ -840,6 +860,18 @@ def project_repair(args, root, config):
                     error = None if proposed else "The proposal changed nothing."
             except (ValueError, RecursionError):
                 pass
+        if error and not BLOCK.search(answer):
+            whole = whole_file_fallback(answer, current, writable)
+            if whole:
+                proposed = {n: t for n, t in whole.items() if current[n] != t}
+                error = None if proposed else "The proposal changed nothing."
+        if not error and proposed:
+            for name, text in proposed.items():
+                gone = lost_names(files[name], text)
+                if gone:
+                    error = (f"{name} would lose {', '.join(gone[:6])}{' and more' if len(gone) > 6 else ''}. "
+                             "Keep all existing code; change only what the task needs.")
+                    break
         if error or not proposed:
             report = f"Invalid proposal: {error or 'no change'}"
             print(f"Candidate {step}: rejected before execution ({report[:120]})", flush=True)

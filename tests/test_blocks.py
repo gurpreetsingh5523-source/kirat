@@ -1,5 +1,5 @@
 import unittest
-from kirat import apply_blocks, run_model, THINK
+from kirat import apply_blocks, run_model, THINK, lost_names, whole_file_fallback
 
 SRC = {"a.py": "def f(x):\n    return x + 1\n\n\ndef g():\n    return 2\n", "b.py": "X = 1\n"}
 
@@ -59,6 +59,15 @@ class Blocks(unittest.TestCase):
     def test_pathless_block_needs_single_file(self):
         ans = "<<<<<<< SEARCH\nX = 1\n=======\nX = 2\n>>>>>>> REPLACE\n"
         self.assertIn("not an editable file", apply_blocks(ans, SRC, ["a.py", "b.py"])[1])
+
+    def test_lost_names_catches_dropped_functions(self):
+        self.assertEqual(lost_names(SRC["a.py"], "def f(x):\n    return x\n"), ["g"])
+        self.assertEqual(lost_names(SRC["a.py"], SRC["a.py"] + "def h():\n    pass\n"), [])
+
+    def test_whole_file_fence_only_for_one_file(self):
+        ans = "Here:\n```python\nX = 2\n```"
+        self.assertEqual(whole_file_fallback(ans, SRC, ["b.py"]), {"b.py": "X = 2\n"})
+        self.assertIsNone(whole_file_fallback(ans, SRC, ["a.py", "b.py"]))
 
     def test_think_stripped(self):
         self.assertEqual(THINK.sub("", "<think>long</think>\nanswer"), "answer")
