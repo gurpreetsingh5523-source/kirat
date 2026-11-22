@@ -38,3 +38,11 @@ See [Seva Bots and release materials](RELEASE.md), [all features](FEATURES.md), 
 ## VS Code review
 
 Install the companion `kirat-review-0.8.1.vsix` from **Install from VSIX**. [Editor setup and review workflow](editor/README.md).
+
+## 0.9.0 changes (2026-11-22)
+
+- **Any OpenAI-compatible brain:** `--api-url http://127.0.0.1:8091/v1 --model gemma4-12b` (a local llama.cpp/MLX server), or a hosted API with `--api-key-env NAME`. Also `"api": {"url": ..., "key_env": ...}` in kirat.json. Ollama stays the default.
+- **Room to answer:** the answer budget was 512 tokens (about 2 KB of code), so full-file rewrites were cut off and the model dropped the rest of the file while the visible test still passed. Now 4096 by default (`--max-output`), and Ollama gets a 16k context instead of its small default.
+- **Edit blocks instead of whole files:** project repair asks for `SEARCH/REPLACE` blocks, so untouched code cannot be lost and big files fit. Indentation the model drops is restored; a copied folder prefix or a missing path (single editable file) is accepted; unmatched or ambiguous blocks are sent back as feedback for the next round. The old JSON full-file answer still works.
+- **Files shown as plain text**, not JSON-escaped strings.
+- Limits: 64 KiB per file, 128 KiB in total, up to 5 rounds, model timeout up to 600 s.
