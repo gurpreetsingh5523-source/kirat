@@ -62,6 +62,12 @@ Install the companion `kirat-review-0.8.1.vsix` from **Install from VSIX**. [Edi
 - **Files shown as plain text**, not JSON-escaped strings.
 - Limits: 64 KiB per file, 128 KiB in total, up to 5 rounds, model timeout up to 600 s.
 
+## 1.1.0 changes
+
+- New and deleted files in project repair: `+++ NEW FILE: path` ... `+++ END` and `--- DELETE FILE: path` (only inside `--scope`, undo with `restore`).
+- Context grow: after a failed round Kirat adds one related read-only file (named in the error, imported, or importing), at most 3 per repair. `--no-grow` turns it off.
+- Plan checklist: the model's short plan (up to 3 steps) is shown as `[ ]`/`[x]` between rounds. `--quiet-plan` hides it. Display only, nothing is written.
+
 ## 1.0.0 changes
 
 - `kirat doctor` and `kirat init --brain ollama|local|nvidia`.

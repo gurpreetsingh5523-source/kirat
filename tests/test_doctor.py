@@ -62,7 +62,7 @@ def run(*argv, cwd, env=None):
 class Doctor(unittest.TestCase):
     def test_version_is_1_0_0(self):
         out = run("--version", cwd=ROOT)
-        self.assertEqual(out.stdout.strip(), "Kirat CLI 1.0.0")
+        self.assertEqual(out.stdout.strip(), "Kirat CLI 1.1.0")
 
     def test_doctor_ok_with_openai_endpoint(self):
         with Server() as srv, tempfile.TemporaryDirectory() as tmp:

@@ -37,7 +37,7 @@ HOOK_EVENTS = ("before-edit", "before-run")
 NVIDIA_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
 NVIDIA_MODEL = "z-ai/glm-5.3-flash"
 MCP_VERSION = "2024-11-05"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 NVIDIA_API_BASE = "https://integrate.api.nvidia.com/v1"
 
 
