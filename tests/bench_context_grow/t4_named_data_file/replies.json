@@ -1,0 +1,10 @@
+[
+ {
+  "when": "NAME=gold",
+  "reply": "cfg/settings.py\n<<<<<<< SEARCH\nNAME = 'y'\n=======\nNAME = 'gold'\n>>>>>>> REPLACE\n"
+ },
+ {
+  "when": null,
+  "reply": "cfg/settings.py\n<<<<<<< SEARCH\nNAME = 'x'\n=======\nNAME = 'y'\n>>>>>>> REPLACE\n"
+ }
+]

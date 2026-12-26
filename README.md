@@ -92,3 +92,17 @@ How to use:
 kirat repair "app.main imports app.util, which is missing" --scope 'app/*.py' \
   --read check.py --test verify --approve --preview
 ```
+
+### Context grow (related files added after a failed round)
+
+When a repair round fails (an edit block says `text not found in X`, no usable edit, or the check fails with an import or file error naming a project file), Kirat itself adds **one** related file as extra read-only input for the next round. It never runs anything and the model gets no shell. A related file is one named in the error, one that the editable file imports, or one that imports it (Python and relative JS/TS imports). It must be a plain UTF-8 text file inside the project root, not a symlink, dotfile or operator config, and it must still fit the existing input caps (`FILE_LIMIT` per file, `TOTAL_LIMIT` in total). At most 3 files are added per repair. Kirat prints one line, for example:
+
+```
+Added read-only context: core/limits.py (imported by core/engine.py)
+```
+
+Turn it off with `--no-grow`:
+
+```
+kirat repair "clamp must respect the limit" --scope 'core/engine.py' --read check.py --test verify --approve --no-grow
+```

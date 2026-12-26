@@ -954,6 +954,128 @@ def diagnose_answer(answer, error, max_output):
     return (error or "the model's edit changed nothing") + ". Tip: a bigger model copies lines more exactly"
 
 
+MAX_GROWN = 3
+SOURCE_SUFFIXES = (".py", ".js", ".mjs", ".cjs", ".ts")
+SKIP_DIRS = {"node_modules", "__pycache__", "venv", "dist", "build"}
+PY_FROM = re.compile(r"^[ \t]*from[ \t]+(\.*)([\w.]*)[ \t]+import[ \t]+([\w, \t]+|\()", re.M)
+PY_IMPORT = re.compile(r"^[ \t]*import[ \t]+([\w., \t]+)", re.M)
+JS_IMPORT = re.compile(r"""(?:from[ \t]+|require\(|import[ \t]*\(?)[ \t]*['"](\.{1,2}/[^'"]+)['"]""")
+PATH_WORD = re.compile(r"[\w./-]+\.[A-Za-z0-9]{1,5}")
+STAGE_PREFIX = re.compile(r"\S*kirat-check-[^/\\\s]+[/\\]")
+
+
+def import_targets(name, text):
+    """Project-relative files that `name` may import, guessed from its source text (no code is run)."""
+    base = PurePosixPath(name).parent
+    out = []
+
+    def module(parts, start):
+        if parts:
+            path = start.joinpath(*parts)
+            out.extend([PurePosixPath(str(path) + ".py"), path / "__init__.py"])
+
+    if name.endswith(".py"):
+        for dots, mod, names in PY_FROM.findall(text):
+            parts = [p for p in mod.split(".") if p]
+            start = base
+            for _ in range(max(len(dots) - 1, 0)):
+                start = start.parent
+            for origin in ([start] if dots else [PurePosixPath("."), base]):
+                module(parts, origin)
+                if not parts:
+                    for item in names.replace("(", "").split(","):
+                        if item.strip().isidentifier():
+                            module([item.strip()], origin)
+        for group in PY_IMPORT.findall(text):
+            for item in group.split(","):
+                word = item.strip().split(" ")[0]
+                for origin in (PurePosixPath("."), base):
+                    module([p for p in word.split(".") if p], origin)
+    else:
+        for rel in JS_IMPORT.findall(text):
+            path = PurePosixPath(os.path.normpath(str(base / rel)))
+            out.append(path)
+            out.extend(PurePosixPath(str(path) + ext) for ext in (".js", ".mjs", ".ts", ".json"))
+            out.append(path / "index.js")
+    return [PurePosixPath(os.path.normpath(str(p))).as_posix() for p in out]
+
+
+def named_in_report(report):
+    """Project-relative file names an error message points at."""
+    text = STAGE_PREFIX.sub("", report)
+    out = []
+    for mod in re.findall(r"No module named ['\"]([\w.]+)['\"]", text) + re.findall(r"from ['\"]([\w./]+)['\"]", text):
+        stem = mod.replace(".", "/") if "/" not in mod else mod
+        out += [stem + ".py", stem + "/__init__.py"]
+    out += [w.lstrip("./") for w in PATH_WORD.findall(text)]
+    return out
+
+
+def grow_candidate(root, files, name):
+    """The text of project file `name` when it can safely become one more read-only input, else None."""
+    if not name or name in files or Path(name).name.casefold() in CONFIGS:
+        return None
+    parts = PurePosixPath(name).parts
+    if PurePosixPath(name).is_absolute() or any(p.startswith(".") or p == ".." for p in parts):
+        return None
+    try:
+        path = project_path(root, name)
+        if not path.is_file():
+            return None
+        if path.stat().st_size > FILE_LIMIT:
+            return None
+        data = path.read_bytes()
+        text = data.decode("utf-8")
+    except (OSError, ValueError, UnicodeDecodeError):
+        return None
+    if "\0" in text or sum(len(t.encode()) for t in files.values()) + len(data) > TOTAL_LIMIT:
+        return None
+    return text
+
+
+def project_importers(root, name, files):
+    found = []
+    seen = 0
+    for path in sorted(root.rglob("*")):
+        rel = path.relative_to(root)
+        if any(p.startswith(".") or p in SKIP_DIRS for p in rel.parts) or path.suffix not in SOURCE_SUFFIXES:
+            continue
+        seen += 1
+        if seen > 400:
+            break
+        try:
+            if not path.is_file() or path.is_symlink() or path.stat().st_size > FILE_LIMIT:
+                continue
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if rel.as_posix() != name and name in import_targets(rel.as_posix(), text):
+            found.append(rel.as_posix())
+    return found
+
+
+def grow_context(root, files, editable, error=None, report=None):
+    """Pick one project file related to a failed round: named by the error, imported by an editable
+    file, or importing one. Returns (name, text, why) or None. Pure file reads; nothing is executed."""
+    seeds = []
+    match = re.search(r"text not found in (.+?)\. Copy", error or "")
+    if match and match[1] in files:
+        seeds.append(match[1])
+    named = named_in_report(report or "")
+    seeds += [n for n in named if n in files and n not in seeds]
+    anchors = seeds or list(editable)
+    order = [(n, "named by the failing check") for n in named]
+    for seed in anchors:
+        order += [(n, f"imported by {seed}") for n in import_targets(seed, files[seed])]
+    for seed in anchors:
+        order += [(n, f"imports {seed}") for n in project_importers(root, seed, files)]
+    for name, why in order:
+        text = grow_candidate(root, files, name)
+        if text is not None:
+            return name, text, why
+    return None
+
+
 def project_repair(args, root, config):
     require_approval(args)
     guidance = project_instructions(root, args)
@@ -976,6 +1098,18 @@ def project_repair(args, root, config):
     changes = {}
     last_reason = None
     max_output = int(getattr(args, "max_output", None) or config.get("max_output", 4096))
+    grown = []
+
+    def try_grow(error, check_report):
+        if getattr(args, "no_grow", False) or len(grown) >= MAX_GROWN:
+            return
+        found = grow_context(root, files, writable, error, check_report)
+        if found:
+            name, text, why = found
+            files[name] = text
+            grown.append(name)
+            print(f"Added read-only context: {name} ({why})", flush=True)
+
     for step in range(1, args.rounds + 1):
         current = {name: text for name, text in {**files, **changes}.items() if text is not None}
         live = sorted(name for name in current if name in writable or name not in files)
@@ -1024,12 +1158,15 @@ def project_repair(args, root, config):
             last_reason = diagnose_answer(answer, error, max_output)
             report = f"Invalid proposal: {error or 'no change'}"
             print(f"Candidate {step}: no usable edit - {last_reason}", flush=True)
+            try_grow(error, None)
             continue
         candidate = {**changes, **proposed}
         candidate = {name: text for name, text in candidate.items() if files.get(name) != text}
         status, report = staged_check({**files, **candidate}, argv, config)
         print(f"Candidate {step} {args.test}: exit {status}", flush=True)
         changes = candidate
+        if status:
+            try_grow(None, report)
         if status == 0:
             if args.proposal:
                 save_proposal(root, args, config, files, changes, report)
@@ -1277,6 +1414,7 @@ def parser():
     item.add_argument("--read", action="append", default=[])
     item.add_argument("--test", required=True)
     item.add_argument("--project-instructions", action="store_true")
+    item.add_argument("--no-grow", action="store_true", help="Do not add related project files as extra read-only context after a failed round")
     output = item.add_mutually_exclusive_group()
     output.add_argument("--preview", action="store_true", help="Show a passing diff without applying it")
     output.add_argument("--proposal", action="store_true", help="Save a tested proposal for separate approval")

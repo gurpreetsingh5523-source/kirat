@@ -1,0 +1,10 @@
+[
+ {
+  "when": "width=4",
+  "reply": "util.py\n<<<<<<< SEARCH\ndef fmt(x):\n    return str(x)\n=======\ndef fmt(x, width=0):\n    return str(x).rjust(width)\n>>>>>>> REPLACE\n"
+ },
+ {
+  "when": null,
+  "reply": "util.py\n<<<<<<< SEARCH\ndef fmt(value):\n    return str(value)\n=======\ndef fmt(value):\n    return repr(value)\n>>>>>>> REPLACE\n"
+ }
+]

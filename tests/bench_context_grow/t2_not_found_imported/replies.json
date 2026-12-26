@@ -1,0 +1,10 @@
+[
+ {
+  "when": "MAXV = 10",
+  "reply": "core/engine.py\n<<<<<<< SEARCH\ndef clamp(v):\n    return v\n=======\ndef clamp(v):\n    return min(v, MAXV)\n>>>>>>> REPLACE\n"
+ },
+ {
+  "when": null,
+  "reply": "core/engine.py\n<<<<<<< SEARCH\ndef clamp(value):\n    return value\n=======\ndef clamp(value):\n    return min(value, 100)\n>>>>>>> REPLACE\n"
+ }
+]

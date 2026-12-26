@@ -1,0 +1,10 @@
+[
+ {
+  "when": "RATE_CODE = 7",
+  "reply": "app/calc.py\n<<<<<<< SEARCH\n    return x * 2\n=======\n    return x * RATE_CODE\n>>>>>>> REPLACE\n"
+ },
+ {
+  "when": null,
+  "reply": "app/calc.py\n<<<<<<< SEARCH\n    return x * 1\n=======\n    return x * 2\n>>>>>>> REPLACE\n"
+ }
+]

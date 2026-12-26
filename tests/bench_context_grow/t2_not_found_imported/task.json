@@ -1,0 +1,6 @@
+{
+ "prompt": "the engine must respect the limit",
+ "scope": "core/engine.py",
+ "read": "check.py",
+ "inputs_only": "core/engine.py"
+}

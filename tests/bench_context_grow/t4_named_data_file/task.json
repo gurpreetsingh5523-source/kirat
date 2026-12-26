@@ -1,0 +1,6 @@
+{
+ "prompt": "make the settings match the expected data",
+ "scope": "cfg/settings.py",
+ "read": "check.py",
+ "inputs_only": "cfg/settings.py"
+}

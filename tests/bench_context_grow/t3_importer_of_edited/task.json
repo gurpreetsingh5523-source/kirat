@@ -1,0 +1,6 @@
+{
+ "prompt": "fmt must support the width its caller passes",
+ "scope": "util.py",
+ "read": "check.py",
+ "inputs_only": "util.py"
+}

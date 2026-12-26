@@ -1,0 +1,6 @@
+{
+ "prompt": "price must use the shared rate",
+ "scope": "app/*.py",
+ "read": "check.py",
+ "inputs_only": "app/*.py"
+}
