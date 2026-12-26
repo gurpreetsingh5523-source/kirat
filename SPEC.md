@@ -18,3 +18,28 @@ The capability comparison uses Anthropic's published documentation and a REA pro
 Use repeatable --scope in place of --write. Up to four relative nonrecursive filename globs select a maximum of eight existing editable files. Supply one to four read-only test or support inputs. Inputs are capped at 8 KiB per file and 24 KiB total. The model returns complete replacements keyed by discovered paths. Invalid, out-of-scope and failing proposals consume an attempt. At most three candidates are tried.
 
 A fresh stage receives the selected files and the same operator-approved command for baseline and candidates. Kirat checks that hooks and tests leave staged inputs unchanged. After a passing test, Kirat verifies the scope and original file contents under an advisory lock shared by cooperating multi-file commits. Each file is replaced atomically. On an error, Kirat attempts to restore earlier writes still matching what it wrote and reports conflicts. The replacement sequence is not a filesystem transaction. A process crash or outside edit between checks and writes may still require recovery. Staging does not provide OS sandboxing.
+
+## File blocks
+
+
+Besides `SEARCH/REPLACE`, a model answer may carry two more markers (project repair with `--scope` only):
+
+```
++++ NEW FILE: pkg/helper.py
+def double(x):
+    return x * 2
++++ END
+--- DELETE FILE: pkg/old.py
+```
+
+- `NEW FILE` holds the whole content up to a closing `+++ END` line (a code fence around the content is removed). The path must match one of the `--scope` globs (same directory, filename pattern), must not start with a dot or name an operator config, and must not exist yet. Up to four new files and 64 KiB each. A later round may rewrite a file this repair already created; a file already on disk is refused.
+- `DELETE FILE` removes one existing file that `--scope` already selected. A missing file or one outside the scope is refused.
+- Both go through the same staged check, `--preview`/`--proposal`, advisory lock, atomic write and checkpoint as ordinary edits. `kirat restore <id> --approve` brings a deleted file back and removes a created one (empty folders made for it are left).
+- `--preview` prints `NEW FILE: path` / `DELETE FILE: path` with a diff against `/dev/null` and writes nothing.
+
+How to use:
+
+```
+kirat repair "app.main imports app.util, which is missing" --scope 'app/*.py' \
+  --read check.py --test verify --approve --preview
+```

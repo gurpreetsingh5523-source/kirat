@@ -90,3 +90,11 @@ See [NVIDIA.md](NVIDIA.md) for optional hosted GLM inference and the OpenCode ex
 ## Scoped multi-file repair
 
 Use repair with --scope to discover editable sources and test proposals. See the [quick start](README.md).
+
+## File blocks
+
+A repair answer can create files (`+++ NEW FILE: path` ... `+++ END`) and delete files (`--- DELETE FILE: path`) inside `--scope`, with the same checks, preview, checkpoint and undo as edits. A new file is refused if it exists; a delete is refused if the file is missing or outside scope.
+
+```
+kirat repair "add the missing helper" --scope 'app/*.py' --read check.py --test verify --approve --preview
+```

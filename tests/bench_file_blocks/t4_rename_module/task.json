@@ -1,0 +1,5 @@
+{
+ "prompt": "rename old_name.py to new_name.py and update main",
+ "scope": "src/*.py",
+ "read": "check.py"
+}

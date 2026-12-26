@@ -1,0 +1,5 @@
+Plan: add util.
++++ NEW FILE: app/util.py
+def double(x):
+    return x * 2
++++ END

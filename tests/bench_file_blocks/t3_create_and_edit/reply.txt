@@ -1,0 +1,15 @@
+Plan: new consts module, calc uses it.
++++ NEW FILE: pkg/consts.py
+PI = 3
++++ END
+pkg/calc.py
+<<<<<<< SEARCH
+def area(r):
+    return 3 * r * r
+=======
+from pkg.consts import PI
+
+
+def area(r):
+    return PI * r * r
+>>>>>>> REPLACE

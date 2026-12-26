@@ -1,0 +1,12 @@
+Plan: rename.
++++ NEW FILE: src/new_name.py
+def hello():
+    return 'hi'
++++ END
+--- DELETE FILE: src/old_name.py
+src/main.py
+<<<<<<< SEARCH
+from src.old_name import hello
+=======
+from src.new_name import hello
+>>>>>>> REPLACE

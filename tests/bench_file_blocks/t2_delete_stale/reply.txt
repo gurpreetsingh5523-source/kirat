@@ -1,0 +1,2 @@
+Plan: delete the stale file.
+--- DELETE FILE: lib/stale.py

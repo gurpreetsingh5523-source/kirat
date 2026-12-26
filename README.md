@@ -68,3 +68,27 @@ Install the companion `kirat-review-0.8.1.vsix` from **Install from VSIX**. [Edi
 - Plain-language reasons when a model fails or returns no usable edit; failed model calls show the cause (cannot connect, key refused, timeout), not a class name.
 - NVIDIA free API through the OpenAI-compatible route for every command: `--api-url https://integrate.api.nvidia.com/v1 --api-key-env NVIDIA_API_KEY --model z-ai/glm-5.3-flash`.
 - Launchers: `kirat` follows symlinks and falls back from python3 to python; `kirat.cmd` tries py, python, python3. Console output is UTF-8 on Windows.
+
+### New and deleted files in edit blocks
+
+Besides `SEARCH/REPLACE`, a model answer may carry two more markers (project repair with `--scope` only):
+
+```
++++ NEW FILE: pkg/helper.py
+def double(x):
+    return x * 2
++++ END
+--- DELETE FILE: pkg/old.py
+```
+
+- `NEW FILE` holds the whole content up to a closing `+++ END` line (a code fence around the content is removed). The path must match one of the `--scope` globs (same directory, filename pattern), must not start with a dot or name an operator config, and must not exist yet. Up to four new files and 64 KiB each. A later round may rewrite a file this repair already created; a file already on disk is refused.
+- `DELETE FILE` removes one existing file that `--scope` already selected. A missing file or one outside the scope is refused.
+- Both go through the same staged check, `--preview`/`--proposal`, advisory lock, atomic write and checkpoint as ordinary edits. `kirat restore <id> --approve` brings a deleted file back and removes a created one (empty folders made for it are left).
+- `--preview` prints `NEW FILE: path` / `DELETE FILE: path` with a diff against `/dev/null` and writes nothing.
+
+How to use:
+
+```
+kirat repair "app.main imports app.util, which is missing" --scope 'app/*.py' \
+  --read check.py --test verify --approve --preview
+```
