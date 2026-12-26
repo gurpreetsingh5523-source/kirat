@@ -939,6 +939,54 @@ def has_edit(answer):
     return bool(BLOCK.search(answer) or NEW_FILE.search(answer) or DELETE_FILE.search(answer))
 
 
+PLAN_LINES = 3
+LEAD = re.compile(r"^\s*(?:[-*\u2022]+|\(?\d+[.)]|plan\s*:)\s*", re.I)
+
+
+def parse_plan(answer):
+    """The short plan the model wrote before its first edit marker, as up to three checklist lines."""
+    try:
+        starts = [m.start() for pattern in (BLOCK, NEW_FILE, DELETE_FILE) for m in [pattern.search(answer)] if m]
+        if not starts:
+            return []
+        items = []
+        for line in answer[:min(starts)].splitlines():
+            line = line.strip()
+            if not line or line.startswith(("```", "{", "<", "=", "+++", "---")):
+                continue
+            line = LEAD.sub("", line).strip()
+            line = LEAD.sub("", line).strip()  # "1. Plan: ..." style
+            if line:
+                items.append(line[:100])
+        return items[:PLAN_LINES]
+    except Exception:
+        return []
+
+
+def plan_marks(plan, changes, status):
+    """[(done, text)]: done when the check passed and the files the step names changed
+    (a step naming no file counts once anything changed)."""
+    out = []
+    for text in plan:
+        named = [n for n in changes if n in text or Path(n).name in text]
+        mentioned = [w for w in PATH_WORD.findall(text)]
+        touched = bool(named) if mentioned else bool(changes)
+        out.append((status == 0 and touched, text))
+    return out
+
+
+def show_plan(plan, changes, status):
+    """Display only: print the running checklist. Never raises, never touches disk."""
+    try:
+        if not plan:
+            return
+        print("Plan:", flush=True)
+        for number, (done, text) in enumerate(plan_marks(plan, changes, status), 1):
+            print(f"  [{'x' if done else ' '}] {number}. {text}", flush=True)
+    except Exception:
+        pass
+
+
 def diagnose_answer(answer, error, max_output):
     """Say plainly why a model answer held no usable edit."""
     text = answer.strip()
@@ -1099,6 +1147,8 @@ def project_repair(args, root, config):
     last_reason = None
     max_output = int(getattr(args, "max_output", None) or config.get("max_output", 4096))
     grown = []
+    shown = []
+    show = (lambda *a: None) if getattr(args, "quiet_plan", False) else (lambda changes_, status_: show_plan(shown, changes_, status_))
 
     def try_grow(error, check_report):
         if getattr(args, "no_grow", False) or len(grown) >= MAX_GROWN:
@@ -1127,6 +1177,7 @@ def project_repair(args, root, config):
             )},
         ]
         answer = model_answer(args, config, messages)
+        shown = parse_plan(answer) or shown
         proposed, error = apply_blocks(answer, current, live, args.scope, [n for n in changes if n not in files])
         if error and not has_edit(answer):
             # older models may still answer with a JSON map of complete files
@@ -1158,6 +1209,7 @@ def project_repair(args, root, config):
             last_reason = diagnose_answer(answer, error, max_output)
             report = f"Invalid proposal: {error or 'no change'}"
             print(f"Candidate {step}: no usable edit - {last_reason}", flush=True)
+            show(changes, None)
             try_grow(error, None)
             continue
         candidate = {**changes, **proposed}
@@ -1165,6 +1217,7 @@ def project_repair(args, root, config):
         status, report = staged_check({**files, **candidate}, argv, config)
         print(f"Candidate {step} {args.test}: exit {status}", flush=True)
         changes = candidate
+        show(changes, status)
         if status:
             try_grow(None, report)
         if status == 0:
@@ -1414,6 +1467,7 @@ def parser():
     item.add_argument("--read", action="append", default=[])
     item.add_argument("--test", required=True)
     item.add_argument("--project-instructions", action="store_true")
+    item.add_argument("--quiet-plan", action="store_true", help="Hide the running plan checklist")
     item.add_argument("--no-grow", action="store_true", help="Do not add related project files as extra read-only context after a failed round")
     output = item.add_mutually_exclusive_group()
     output.add_argument("--preview", action="store_true", help="Show a passing diff without applying it")

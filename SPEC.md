@@ -15,7 +15,7 @@ The capability comparison uses Anthropic's published documentation and a REA pro
 
 ## Scoped multi-file repair
 
-Use repeatable --scope in place of --write. Up to four relative nonrecursive filename globs select a maximum of eight existing editable files. Supply one to four read-only test or support inputs. Inputs are capped at 8 KiB per file and 24 KiB total. The model returns complete replacements keyed by discovered paths. Invalid, out-of-scope and failing proposals consume an attempt. At most three candidates are tried.
+Use repeatable --scope in place of --write. Up to four relative nonrecursive filename globs select a maximum of eight existing editable files. Supply one to four read-only test or support inputs. Inputs are capped at 64 KiB per file and 128 KiB total (the `FILE_LIMIT` and `TOTAL_LIMIT` constants in `kirat.py`). The single-file `--write` repair keeps its 8 KiB per file limit. The model returns complete replacements keyed by discovered paths. Invalid, out-of-scope and failing proposals consume an attempt. Three candidates are tried by default, at most five (`--rounds`).
 
 A fresh stage receives the selected files and the same operator-approved command for baseline and candidates. Kirat checks that hooks and tests leave staged inputs unchanged. After a passing test, Kirat verifies the scope and original file contents under an advisory lock shared by cooperating multi-file commits. Each file is replaced atomically. On an error, Kirat attempts to restore earlier writes still matching what it wrote and reports conflicts. The replacement sequence is not a filesystem transaction. A process crash or outside edit between checks and writes may still require recovery. Staging does not provide OS sandboxing.
 
@@ -56,4 +56,19 @@ Turn it off with `--no-grow`:
 
 ```
 kirat repair "clamp must respect the limit" --scope 'core/engine.py' --read check.py --test verify --approve --no-grow
+```
+
+## Plan checklist
+
+The model is asked for up to three short plan lines before its edit blocks. Kirat prints them as a running checklist after each repair round:
+
+```
+Plan:
+  [ ] 1. set X in a.py
+```
+
+`[x]` means the check passed and the files the step names changed (a step naming no file counts once anything changed); everything else is `[ ]`. It is display only: nothing is written to disk because of it. With no plan in the answer, nothing is printed. Hide it with `--quiet-plan`:
+
+```
+kirat repair "fix it" --scope 'src/*.py' --read check.py --test verify --approve --quiet-plan
 ```

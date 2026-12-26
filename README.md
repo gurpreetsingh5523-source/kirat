@@ -106,3 +106,18 @@ Turn it off with `--no-grow`:
 ```
 kirat repair "clamp must respect the limit" --scope 'core/engine.py' --read check.py --test verify --approve --no-grow
 ```
+
+### Plan checklist
+
+The model is asked for up to three short plan lines before its edit blocks. Kirat prints them as a running checklist after each repair round:
+
+```
+Plan:
+  [ ] 1. set X in a.py
+```
+
+`[x]` means the check passed and the files the step names changed (a step naming no file counts once anything changed); everything else is `[ ]`. It is display only: nothing is written to disk because of it. With no plan in the answer, nothing is printed. Hide it with `--quiet-plan`:
+
+```
+kirat repair "fix it" --scope 'src/*.py' --read check.py --test verify --approve --quiet-plan
+```
