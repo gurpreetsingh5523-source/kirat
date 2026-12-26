@@ -1,2 +1,15 @@
 #!/bin/sh
-exec python3 "$(dirname "$0")/kirat.py" "$@"
+# Kirat launcher for macOS and Linux (also Git Bash / WSL on Windows). Follows symlinks.
+self=$0
+while [ -L "$self" ]; do
+    link=$(readlink "$self")
+    case $link in /*) self=$link ;; *) self=$(dirname -- "$self")/$link ;; esac
+done
+here=$(CDPATH= cd -- "$(dirname -- "$self")" && pwd)
+for py in python3 python; do
+    if command -v "$py" >/dev/null 2>&1; then
+        exec "$py" "$here/kirat.py" "$@"
+    fi
+done
+echo "Kirat needs Python 3.9 or newer. Install it from https://python.org" >&2
+exit 127

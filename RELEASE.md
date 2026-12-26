@@ -10,6 +10,6 @@ Pass the user task as one argument. Inspect the diff and independently rerun the
 
 ## GitHub and website download copy
 
-**Kirat CLI 0.8.1** is an MIT-licensed local coding assistant for small, scoped repairs. Describe a bug, select editable sources, and give it an existing check. Kirat checks a staged copy, retries unsuccessful proposals and applies passing changes. The source ZIP includes launchers, dependency notices and reproducible examples. Version 0.8.1 was exercised on macOS with synthetic local model responses. Earlier repair inference used Ollama and Qwen2.5 Coder 7B.
+**Kirat CLI 1.0.0** is an MIT-licensed local coding assistant for small, scoped repairs. Describe a bug, select editable sources, and give it an existing check. Kirat checks a staged copy, retries unsuccessful proposals and applies passing changes. The source ZIP includes launchers, dependency notices and reproducible examples. Version 0.8.1 was exercised on macOS with synthetic local model responses. Earlier repair inference used Ollama and Qwen2.5 Coder 7B.
 
-Use this source tree as the GitHub repository contents and link kirat-cli-source-v0.8.1.zip from the download page. Linux and Windows launchers await live testing. No publication was performed.
+Use this source tree as the GitHub repository contents and link kirat-cli-source-v1.0.0.zip from the download page. Linux and Windows launchers await live testing. No publication was performed.

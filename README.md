@@ -1,5 +1,20 @@
 # Kirat CLI
 
+## Quick start (1.0)
+
+1. Install Python 3.9+. Nothing else to install for Kirat itself (pure standard library).
+2. Pick a free brain and write a starter config in your project: `./kirat init --brain ollama` (or `local`, or `nvidia`).
+   - `ollama`: install Ollama, then `ollama pull qwen2.5-coder:7b`.
+   - `local`: any OpenAI-compatible server, e.g. `llama-server -m model.gguf --port 8080` (also LM Studio, MLX).
+   - `nvidia`: free key from build.nvidia.com in your own shell: `export NVIDIA_API_KEY=...` (Windows: `setx NVIDIA_API_KEY ...`). The key is never written to any file.
+3. Run `./kirat doctor`. It checks Python, your OS, the config and whether the brain answers, and prints a plain `Fix:` line for each problem. `--probe` sends one tiny test question.
+4. `./kirat ask "What does this project do?" --attach README.md`
+
+If a model returns no usable edit, repair now says why (no edit block, answer cut off, text not matching the file) and what to try, instead of failing silently.
+
+Environment shortcuts: `KIRAT_API_URL`, `KIRAT_API_KEY_ENV` (the *name* of the variable holding the key) and `KIRAT_MODEL`.
+
+
 Kirat is an MIT-licensed coding assistant. It uses local Ollama by default, discovers scoped project files, proposes edits across multiple files, and retries after a failed test. A subscription and native model tool calls are unnecessary.
 
 Install Python 3.9+ and Ollama, start Ollama, and run:
@@ -46,3 +61,10 @@ Install the companion `kirat-review-0.8.1.vsix` from **Install from VSIX**. [Edi
 - **Edit blocks instead of whole files:** project repair asks for `SEARCH/REPLACE` blocks, so untouched code cannot be lost and big files fit. Indentation the model drops is restored; a copied folder prefix or a missing path (single editable file) is accepted; unmatched or ambiguous blocks are sent back as feedback for the next round. The old JSON full-file answer still works.
 - **Files shown as plain text**, not JSON-escaped strings.
 - Limits: 64 KiB per file, 128 KiB in total, up to 5 rounds, model timeout up to 600 s.
+
+## 1.0.0 changes
+
+- `kirat doctor` and `kirat init --brain ollama|local|nvidia`.
+- Plain-language reasons when a model fails or returns no usable edit; failed model calls show the cause (cannot connect, key refused, timeout), not a class name.
+- NVIDIA free API through the OpenAI-compatible route for every command: `--api-url https://integrate.api.nvidia.com/v1 --api-key-env NVIDIA_API_KEY --model z-ai/glm-5.3-flash`.
+- Launchers: `kirat` follows symlinks and falls back from python3 to python; `kirat.cmd` tries py, python, python3. Console output is UTF-8 on Windows.

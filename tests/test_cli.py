@@ -115,7 +115,7 @@ class CliTests(unittest.TestCase):
                                  "--model", "missing", "--model", "slow", "--model", "ok",
                                  "--timeout", "1", "--attach", "patch.txt")
             self.assertIn("Model failed: missing", result.stderr)
-            self.assertIn("Model failed: slow (timeout)", result.stderr)
+            self.assertIn("Model failed: slow (timeout", result.stderr)
             self.assertIn("Model: ok", result.stderr)
             self.invoke("ask", "second", "--chat", "trial", "--port", port, "--model", "ok")
         self.assertEqual([item["model"] for item in requests], ["missing", "slow", "ok", "ok"])
@@ -319,7 +319,7 @@ class CliTests(unittest.TestCase):
         self.configure(commands=command)
         with model_server(requests, lambda _: json.dumps(answers[len(requests) - 1])) as port:
             result = self.invoke(*command_args, "--port", port)
-        self.assertIn("Candidate 1: rejected", result.stdout)
+        self.assertIn("Candidate 1: no usable edit", result.stdout)
         self.assertIn("Candidate 2 verify: exit 1", result.stdout)
         self.assertIn("Candidate 3 verify: exit 0", result.stdout)
         self.assertIn("AssertionError", requests[-1]["messages"][-1]["content"])

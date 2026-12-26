@@ -10,6 +10,8 @@ import http.client
 import json
 import os
 from pathlib import Path
+import platform
+import socket
 import queue
 import re
 import signal
@@ -34,6 +36,8 @@ HOOK_EVENTS = ("before-edit", "before-run")
 NVIDIA_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
 NVIDIA_MODEL = "z-ai/glm-5.3-flash"
 MCP_VERSION = "2024-11-05"
+VERSION = "1.0.0"
+NVIDIA_API_BASE = "https://integrate.api.nvidia.com/v1"
 
 
 def bounded_read(path, limit=LIMIT):
@@ -173,8 +177,28 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def describe_error(error):
+    """Plain-language reason a model call failed. Never includes request headers or keys."""
+    if isinstance(error, urllib.error.HTTPError):
+        hints = {401: "the key was refused (check the key and its env var)", 403: "access refused (check the key's rights)",
+                 404: "URL or model name not found (check --api-url and --model)",
+                 402: "payment required by the provider", 429: "rate limited, wait and retry"}
+        return f"HTTP {error.code}: " + hints.get(error.code, "the server returned an error")
+    if isinstance(error, urllib.error.URLError):
+        return "cannot connect (is the model server running? run: kirat doctor)"
+    if isinstance(error, (TimeoutError, socket.timeout)):
+        return "timeout (the model took too long; raise --timeout)"
+    if isinstance(error, OSError):
+        return f"network error: {type(error).__name__} (run: kirat doctor)"
+    if isinstance(error, json.JSONDecodeError):
+        return "the server did not return JSON (wrong --api-url? it should end with /v1)"
+    if isinstance(error, (KeyError, IndexError, TypeError)):
+        return "unexpected reply shape (is this an OpenAI-compatible or Ollama endpoint?)"
+    return str(error) or type(error).__name__
+
+
 def selected_models(args, config):
-    models = args.model or config.get("models", ["qwen2.5-coder:7b"])
+    models = args.model or config.get("models") or ([os.environ["KIRAT_MODEL"]] if os.environ.get("KIRAT_MODEL") else ["qwen2.5-coder:7b"])
     if (not isinstance(models, list) or not 1 <= len(models) <= 3
             or not all(isinstance(model, str) and model for model in models)
             or len(set(models)) != len(models)):
@@ -188,6 +212,9 @@ def model_api(args, config):
     """OpenAI-compatible endpoint from --api-url or kirat.json {"api": {"url": ..., "key_env": ...}}."""
     url = getattr(args, "api_url", None)
     api = dict(config.get("api") or {})
+    if not url and not api.get("url") and os.environ.get("KIRAT_API_URL"):
+        url = os.environ["KIRAT_API_URL"]
+        api.setdefault("key_env", os.environ.get("KIRAT_API_KEY_ENV") or None)
     if url:
         api["url"] = url
     if getattr(args, "api_key_env", None):
@@ -217,22 +244,22 @@ def model_answer(args, config, messages):
                 output.put((True, run_model(name, messages, args.port, args.timeout, hosted=use_hosted,
                                             api=api, max_output=max_output)))
             except urllib.error.HTTPError as error:
-                output.put((False, f"HTTP {error.code}"))
+                output.put((False, describe_error(error)))
                 error.close()
             except (OSError, ValueError, KeyError, IndexError, TypeError,
                     RecursionError, http.client.HTTPException) as error:
-                output.put((False, type(error).__name__))
+                output.put((False, describe_error(error)))
 
         threading.Thread(target=attempt, args=(model, hosted, result), daemon=True).start()
         try:
             success, value = result.get(timeout=args.timeout)
         except queue.Empty:
-            success, value = False, "timeout"
+            success, value = False, f"timeout (no answer within {args.timeout:g} s; raise --timeout)"
         if success:
             print(f"Model: {label}", file=sys.stderr)
             return value
         print(f"Model failed: {label} ({value})", file=sys.stderr)
-    raise ValueError("All configured models failed")
+    raise ValueError("All configured models failed (see the reasons above). Run: kirat doctor")
 
 
 def ask(args, root, config, helper=None):
@@ -812,6 +839,21 @@ def apply_blocks(answer, current, writable):
     return {n: t for n, t in result.items() if t != current[n]}, None
 
 
+def diagnose_answer(answer, error, max_output):
+    """Say plainly why a model answer held no usable edit."""
+    text = answer.strip()
+    snippet = " ".join(text.split())[:140]
+    if "<<<<<<< SEARCH" in answer and not BLOCK.search(answer):
+        return ("the model started an edit block but never finished it; the answer looks cut off. "
+                f"Raise --max-output (now {max_output}) or use a model with a longer output limit")
+    if not BLOCK.search(answer):
+        if not text:
+            return "the model returned an empty answer"
+        return ("the model answered with text and no edit block (it did not follow the SEARCH/REPLACE format; "
+                "small models often do this). Try a larger coder model. It said: " + repr(snippet))
+    return (error or "the model's edit changed nothing") + ". Tip: a bigger model copies lines more exactly"
+
+
 def project_repair(args, root, config):
     require_approval(args)
     guidance = project_instructions(root, args)
@@ -832,6 +874,8 @@ def project_repair(args, root, config):
     if status == 0:
         raise ValueError("The baseline already passes")
     changes = {}
+    last_reason = None
+    max_output = int(getattr(args, "max_output", None) or config.get("max_output", 4096))
     for step in range(1, args.rounds + 1):
         current = {**files, **changes}
         guidance_text = "".join(f"\n===== {item['path']} (project guidance) =====\n{item['text']}" for item in guidance or [])
@@ -873,8 +917,9 @@ def project_repair(args, root, config):
                              "Keep all existing code; change only what the task needs.")
                     break
         if error or not proposed:
+            last_reason = diagnose_answer(answer, error, max_output)
             report = f"Invalid proposal: {error or 'no change'}"
-            print(f"Candidate {step}: rejected before execution ({report[:120]})", flush=True)
+            print(f"Candidate {step}: no usable edit - {last_reason}", flush=True)
             continue
         candidate = {**changes, **proposed}
         candidate = {name: text for name, text in candidate.items() if files[name] != text}
@@ -891,7 +936,9 @@ def project_repair(args, root, config):
             publish_project_repair(root, files, changes, config, args.scope, writable)
             print("Applied tested changes to " + ", ".join(changes), flush=True)
             return
-    raise ValueError("Repair attempts exhausted; no candidate passed")
+    if last_reason:
+        raise ValueError("Repair attempts exhausted; no candidate passed. Last problem: " + last_reason)
+    raise ValueError("Repair attempts exhausted; no candidate passed (the edits ran but the check still failed)")
 
 
 def mcp(args, root, config):
@@ -977,9 +1024,126 @@ def mcp(args, root, config):
             process.wait()
 
 
+BRAINS = {
+    "ollama": {"models": ["qwen2.5-coder:7b"]},
+    "local": {"api": {"url": "http://127.0.0.1:8080/v1"}, "models": ["local"]},
+    "nvidia": {"api": {"url": NVIDIA_API_BASE, "key_env": "NVIDIA_API_KEY"}, "models": [NVIDIA_MODEL]},
+}
+BRAIN_HELP = {
+    "ollama": "Install Ollama from https://ollama.com, then run: ollama pull qwen2.5-coder:7b",
+    "local": "Start your server, e.g.: llama-server -m model.gguf --port 8080   (or LM Studio / MLX server)",
+    "nvidia": "Get a free key at https://build.nvidia.com, then set it: export NVIDIA_API_KEY=...   (Windows: setx NVIDIA_API_KEY ...)",
+}
+
+
+def init_project(args, root):
+    """Write a starter kirat.json for a free brain. Never overwrites, never stores a key."""
+    target = root / "kirat.json"
+    if target.exists():
+        raise ValueError("kirat.json already exists; edit it by hand or delete it first (nothing was changed)")
+    config = json.loads(json.dumps(BRAINS[args.brain]))
+    if args.url:
+        config.setdefault("api", {})["url"] = args.url
+    if args.model:
+        config["models"] = [args.model]
+    atomic_write(target, (json.dumps(config, indent=2) + "\n").encode())
+    print(f"Wrote {target}")
+    print("Next: " + BRAIN_HELP[args.brain])
+    print("Then check everything with: kirat doctor")
+
+
+def http_get_json(url, headers, timeout):
+    request = urllib.request.Request(url, headers={"Accept": "application/json", **headers})
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    with opener.open(request, timeout=timeout) as response:
+        return json.loads(response.read(LIMIT + 1))
+
+
+def doctor(args, root, config):
+    """Check Python, OS, config and the configured brain. Prints plain fixes. Returns exit code."""
+    problems = []
+
+    def line(level, text, fix=None):
+        print(f"[{level}] {text}")
+        if fix:
+            print(f"       Fix: {fix}")
+        if level == "FAIL":
+            problems.append(text)
+
+    version = sys.version_info
+    ok = version >= (3, 9)
+    line("OK" if ok else "FAIL", f"Python {version.major}.{version.minor}.{version.micro}",
+         None if ok else "Install Python 3.9 or newer from https://python.org")
+    line("OK", f"System {platform.system()} {platform.release()} ({platform.machine()}), Kirat {VERSION}")
+    line("OK", f"Project folder {root}")
+    found = [name for name in CONFIGS if (root / name).is_file()]
+    if found:
+        line("OK", f"Config {found[0]} is valid JSON" if config is not None else f"Config {found[0]}")
+    else:
+        line("WARN", "No kirat.json in this folder (defaults: Ollama + qwen2.5-coder:7b)",
+             "run: kirat init --brain ollama   (or local, nvidia)")
+    try:
+        models = selected_models(args, config)
+    except ValueError as error:
+        line("FAIL", f"Model setting is not valid: {error}", "use one to three distinct names, port 1-65535")
+        return 1
+    api = model_api(args, config)
+    timeout = min(args.timeout, 10)
+    headers, names = {}, []
+    if api:
+        url = api["url"].rstrip("/")
+        line("OK", f"Brain: OpenAI-compatible endpoint {url}")
+        key_env = api.get("key_env")
+        if key_env:
+            key = os.environ.get(key_env, "").strip()
+            if not key:
+                line("FAIL", f"Key variable {key_env} is empty or not set",
+                     f"set it in your shell (never in kirat.json): export {key_env}=your-key")
+            else:
+                line("OK", f"Key variable {key_env} is set ({len(key)} characters, value not shown)")
+                headers["Authorization"] = f"Bearer {key}"
+        probe, label = url + "/models", "model list"
+    else:
+        line("OK", f"Brain: local Ollama on port {args.port}")
+        probe, label = f"http://127.0.0.1:{args.port}/api/tags", "Ollama model list"
+    if not problems:
+        try:
+            data = http_get_json(probe, headers, timeout)
+            if api:
+                names = [m.get("id", "") for m in data.get("data", []) if isinstance(m, dict)]
+            else:
+                names = [m.get("name", "") for m in data.get("models", []) if isinstance(m, dict)]
+            line("OK", f"Brain answers ({label} returned {len(names)} model(s))")
+            if names:
+                shown = ", ".join(names[:6]) + (" ..." if len(names) > 6 else "")
+                print(f"       Models: {shown}")
+            wanted = models[0]
+            if names and wanted not in names and not (api and len(names) == 1):
+                fix = (f"run: ollama pull {wanted}   or pass --model with one of the names above" if not api
+                       else "pass --model with one of the names above (or set \"models\" in kirat.json)")
+                line("WARN", f"Model '{wanted}' is not in that list", fix)
+        except urllib.error.HTTPError as error:
+            line("WARN" if error.code in (404, 405) else "FAIL", f"Brain replied {describe_error(error)}",
+                 "check the URL ends with /v1 and the key is valid" if api else "check the Ollama port (default 11434)")
+        except (OSError, ValueError, http.client.HTTPException) as error:
+            how = ("start your server (e.g. llama-server -m model.gguf --port 8080) or fix --api-url" if api
+                   else "start Ollama (open the app, or: ollama serve) and pull a model: ollama pull qwen2.5-coder:7b")
+            line("FAIL", f"Brain does not answer: {describe_error(error)}", how)
+    if getattr(args, "probe", False) and not problems:
+        try:
+            reply = model_answer(args, config, [{"role": "user", "content": "Reply with the single word: ready"}])
+            line("OK", f"Test question answered: {' '.join(reply.split())[:60]!r}")
+        except ValueError as error:
+            line("FAIL", f"Test question failed: {error}")
+    elif not getattr(args, "probe", False) and not problems:
+        print("       (add --probe to send one tiny test question to the brain)")
+    print("Result: " + ("all good, Kirat is ready." if not problems else f"{len(problems)} problem(s) found; follow the Fix lines above."))
+    return 1 if problems else 0
+
+
 def parser():
     command = argparse.ArgumentParser(description=__doc__)
-    command.add_argument("--version", action="version", version="Kirat CLI 0.9.0")
+    command.add_argument("--version", action="version", version="Kirat CLI " + VERSION)
     command.add_argument("--root", type=Path, default=Path.cwd())
     actions = command.add_subparsers(dest="action", required=True)
     for name in ("ask", "helper"):
@@ -1027,6 +1191,18 @@ def parser():
     item.add_argument("--timeout", type=float, default=30)
     item.add_argument("--nvidia-build", action="store_true",
                       help="Send API prompts to NVIDIA Build before local fallback")
+    item = actions.add_parser("doctor", help="Check Python, OS and the configured brain; print plain fixes")
+    item.add_argument("--api-url", help="OpenAI-compatible endpoint to check")
+    item.add_argument("--api-key-env", help="Environment variable holding the endpoint key")
+    item.add_argument("--model", action="append")
+    item.add_argument("--port", type=int, default=11434)
+    item.add_argument("--timeout", type=float, default=10)
+    item.add_argument("--max-output", type=int)
+    item.add_argument("--probe", action="store_true", help="Also send one tiny test question")
+    item = actions.add_parser("init", help="Write a starter kirat.json for a free brain")
+    item.add_argument("--brain", choices=sorted(BRAINS), required=True)
+    item.add_argument("--url", help="Override the endpoint URL")
+    item.add_argument("--model", help="Model name")
     actions.add_parser("chats")
     item = actions.add_parser("instructions", help="Manage persistent local AGENTS.md approval")
     instruction_actions = item.add_subparsers(dest="operation", required=True)
@@ -1064,6 +1240,9 @@ def parser():
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):  # Windows consoles default to a legacy code page
+        with contextlib.suppress(AttributeError, ValueError, OSError):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     args = parser().parse_args()
     try:
         root = args.root.resolve(strict=True)
@@ -1075,7 +1254,11 @@ def main():
             if config_file.exists():
                 config = json.loads(bounded_read(config_file))
                 break
-        if args.action == "ask":
+        if args.action == "init":
+            init_project(args, root)
+        elif args.action == "doctor":
+            return doctor(args, root, config)
+        elif args.action == "ask":
             ask(args, root, config)
         elif args.action == "helper":
             ask(args, root, config, config.get("helpers", {})[args.name])
